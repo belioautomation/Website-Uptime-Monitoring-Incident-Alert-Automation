@@ -1,0 +1,1092 @@
+{
+  "name": "Website Uptime Monitoring & Incident Alert Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        -80
+      ],
+      "id": "23a93f81-254a-48b2-a445-5bd818253b35",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text",
+              "outputPropertyName": "http_response"
+            }
+          },
+          "timeout": "={{ 10000 }}"
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -80
+      ],
+      "id": "5f880fb4-28ab-4a0e-9903-8297b2cbfb97",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "53776232-d0ce-4cde-a459-0accc7041a2a",
+              "leftValue": "={{ $json.active }}",
+              "rightValue": "={{ $json.active }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        -80
+      ],
+      "id": "f1e1b7b1-c437-4ef1-b327-02912625ff51",
+      "name": "Filter Active Websites"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn {\n  json: {\n    ...$json,\n    request_started_at: Date.now()\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        -224
+      ],
+      "id": "0c9fbd85-2de5-417d-bdd4-0d30a85581da",
+      "name": "Start Timer"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg",
+          "mode": "list",
+          "cachedResultName": "Website_Uptime_Monitor",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Websites",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        -80
+      ],
+      "id": "c9156c59-a4b4-4aad-b01d-56d840c40614",
+      "name": "Get Websites",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "OKkqDH11KnvqdjLy",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst responses = $input.all();\nconst websites = $('Filter Active Websites').all();\nconst timers = $('Start Timer').all();\n\nreturn responses.map((item, index) => {\n  const response = item.json;\n  const website = websites[index]?.json ?? {};\n  const timer = timers[index]?.json ?? {};\n\n  // Get HTTP response\n  const http = response.http_response ?? response;\n\n  // Extract HTTP status\n  const statusCode = Number(\n    http.statusCode ??\n    http.status ??\n    0\n  );\n\n  // Determine website availability\n  const isUp = statusCode >= 200 && statusCode < 400;\n\n  // Calculate response time\n  const startTime = Number(timer.request_started_at ?? 0);\n\n  const responseTime = startTime > 0\n    ? Math.max(0, Date.now() - startTime)\n    : null;\n\n  // Extract error information\n  const error = response.error ?? http.error ?? {};\n\n  let errorMessage = '';\n\n  if (!isUp) {\n    errorMessage =\n      error.message ??\n      response.message ??\n      http.statusMessage ??\n      (statusCode > 0\n        ? `HTTP ${statusCode} Error`\n        : 'No HTTP response received.');\n\n    if (error.code) {\n      errorMessage = `${error.code}: ${errorMessage}`;\n    }\n  }\n\n  return {\n    json: {\n      timestamp: new Date().toISOString(),\n      website_id: website.website_id,\n      website_name: website.website_name,\n      url: website.url,\n      status: isUp ? 'UP' : 'DOWN',\n      status_code: statusCode,\n      response_time_ms: responseTime,\n      error_message: errorMessage\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -80
+      ],
+      "id": "12be0e24-d941-4b31-95ac-afc94f740574",
+      "name": "Code (Analyze Response)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "32b0db5d-7d52-446f-a055-0c69acb31f15",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "UP",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        -80
+      ],
+      "id": "9348e2cb-f304-4ef9-bd8e-d39bf4c6c881",
+      "name": "Website UP?"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ==========================================\n// WEBSITE RECOVERY DETECTION\n// ==========================================\n\n// 1. Get historical monitoring logs\nconst historicalLogs = $input.all().map(item => item.json);\n\n// 2. Get current website monitoring results\nconst currentWebsites = $('Code (Analyze Response)').all()\n  .map(item => item.json);\n\n// 3. Validate input\nif (currentWebsites.length === 0) {\n  throw new Error(\n    'No current website data found. Check Code (Analyze Response).'\n  );\n}\n\n// 4. Process each website\nreturn currentWebsites.map(website => {\n\n  const websiteId = website.website_id;\n  const currentStatus = String(\n    website.status || 'UNKNOWN'\n  ).toUpperCase();\n\n  const currentTimestamp = website.timestamp\n    ? new Date(website.timestamp).getTime()\n    : Date.now();\n\n  // Find previous records for this website\n  const previousLogs = historicalLogs\n    .filter(log => {\n      if (\n        log.website_id !== websiteId ||\n        !log.timestamp ||\n        !log.status\n      ) {\n        return false;\n      }\n\n      const logTimestamp = new Date(log.timestamp).getTime();\n\n      return Number.isFinite(logTimestamp) &&\n        logTimestamp < currentTimestamp;\n    })\n    .sort((a, b) =>\n      new Date(b.timestamp).getTime() -\n      new Date(a.timestamp).getTime()\n    );\n\n  // 5. Get latest historical record\n  const latestLog = previousLogs[0] ?? null;\n\n  const previousStatus = String(\n    latestLog?.status || 'NO HISTORY'\n  ).toUpperCase();\n\n  // 6. Detect recovery\n  const recoveryDetected =\n    previousStatus === 'DOWN' &&\n    currentStatus === 'UP';\n\n  // 7. Determine recovery state\n  let recoveryStatus = 'NO RECOVERY';\n  let alertRequired = false;\n\n  if (recoveryDetected) {\n    recoveryStatus = 'RECOVERED';\n    alertRequired = true;\n  } else if (currentStatus === 'DOWN') {\n    recoveryStatus = 'STILL DOWN';\n  } else if (currentStatus === 'UP') {\n    recoveryStatus = 'OPERATIONAL';\n  }\n\n  // 8. Return recovery information\n  return {\n    json: {\n      ...website,\n\n      previous_status: previousStatus,\n      previous_timestamp: latestLog?.timestamp ?? null,\n\n      recovery_detected: recoveryDetected,\n      recovery_status: recoveryStatus,\n\n      alert_type: recoveryDetected\n        ? 'RECOVERY ALERT'\n        : 'NONE',\n\n      alert_required: alertRequired,\n\n      recovery_message: recoveryDetected\n        ? `${website.website_name} has recovered and is now ONLINE.`\n        : currentStatus === 'DOWN'\n          ? `${website.website_name} is still unavailable.`\n          : `${website.website_name} is operational.`,\n\n      recovered_at: recoveryDetected\n        ? new Date(currentTimestamp).toISOString()\n        : null\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        -224
+      ],
+      "id": "034ab851-fd09-4068-9a61-6dbf18e0704e",
+      "name": "Recovery Detection"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "32b0db5d-7d52-446f-a055-0c69acb31f15",
+              "leftValue": "={{ $json.recovery_detected }}",
+              "rightValue": "UP",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2192,
+        -224
+      ],
+      "id": "95f2b9ab-4b69-4ca3-9d59-16077ddfbeea",
+      "name": "Recovery Detected?"
+    },
+    {
+      "parameters": {
+        "sendTo": "belioautomation63@gmail.com",
+        "subject": "={{ '✅ WEBSITE RECOVERED: ' + $json.website_name }}",
+        "message": "=\n<h2 style=\"color: #16a34a;\">✅ Website Recovered</h2>\n\n<p>Good news! A monitored website is back online.</p>\n\n<table cellpadding=\"8\" cellspacing=\"0\" border=\"1\"\n       style=\"border-collapse: collapse;\">\n  <tr>\n    <td><strong>Website</strong></td>\n    <td>{{ $json.website_name }}</td>\n  </tr>\n  <tr>\n    <td><strong>URL</strong></td>\n    <td><a href=\"{{ $json.url }}\">{{ $json.url }}</a></td>\n  </tr>\n  <tr>\n    <td><strong>Current Status</strong></td>\n    <td style=\"color: green;\">UP</td>\n  </tr>\n  <tr>\n    <td><strong>Previous Status</strong></td>\n    <td>{{ $json.previous_status }}</td>\n  </tr>\n  <tr>\n    <td><strong>HTTP Status Code</strong></td>\n    <td>{{ $json.status_code }}</td>\n  </tr>\n  <tr>\n    <td><strong>Response Time</strong></td>\n    <td>{{ $json.response_time_ms }} ms</td>\n  </tr>\n  <tr>\n    <td><strong>Recovery Time</strong></td>\n    <td>{{ $json.timestamp }}</td>\n  </tr>\n</table>\n\n<p>Your website monitoring automation has detected that the website is responding again.</p>\n\n<p><strong>Website Uptime Monitoring System</strong></p>\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2432,
+        -336
+      ],
+      "id": "f1c6a9ca-fe8a-4c14-adab-5b5fe39ddcb6",
+      "name": "Gmail Recovery Alert",
+      "webhookId": "affb3613-f29f-4f30-ba2f-6dfe620054c6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "jLxWaRUIVsLiAsVq",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ==========================================\n// WEBSITE FAILURE DETECTION\n// ==========================================\n\n// 1. Retrieve historical logs from the input\nconst historicalLogs = $input.all().map(item => item.json);\n\n// 2. Retrieve current website monitoring results\nconst currentWebsites = $('Code (Analyze Response)').all()\n  .map(item => item.json);\n\n// 3. Validate current website data\nif (currentWebsites.length === 0) {\n  throw new Error(\n    'No current website data found. Check Code (Analyze Response).'\n  );\n}\n\n// 4. Process each monitored website\nreturn currentWebsites.map(website => {\n\n  const websiteId = website.website_id;\n  const currentStatus = String(website.status || 'UNKNOWN').toUpperCase();\n\n  const currentTimestamp = website.timestamp\n    ? new Date(website.timestamp).getTime()\n    : Date.now();\n\n  // Find historical records for this website\n  // Only consider records older than the current check\n  const previousLogs = historicalLogs\n    .filter(log => {\n      if (log.website_id !== websiteId || !log.timestamp) {\n        return false;\n      }\n\n      const logTimestamp = new Date(log.timestamp).getTime();\n\n      return Number.isFinite(logTimestamp) &&\n        logTimestamp < currentTimestamp;\n    })\n    .sort((a, b) =>\n      new Date(b.timestamp).getTime() -\n      new Date(a.timestamp).getTime()\n    );\n\n  // Get most recent historical record\n  const latestLog = previousLogs[0] ?? null;\n\n  const previousStatus = String(\n    latestLog?.status || 'NO HISTORY'\n  ).toUpperCase();\n\n  // Detect state transitions\n  const failureDetected =\n    currentStatus === 'DOWN' &&\n    previousStatus !== 'DOWN';\n\n  const recoveryDetected =\n    currentStatus === 'UP' &&\n    previousStatus === 'DOWN';\n\n  // Determine incident state\n  let incidentStatus = 'NO INCIDENT';\n  let alertType = 'NONE';\n\n  if (failureDetected) {\n    incidentStatus = 'NEW INCIDENT';\n    alertType = 'FAILURE ALERT';\n  } else if (currentStatus === 'DOWN') {\n    incidentStatus = 'ONGOING INCIDENT';\n  } else if (recoveryDetected) {\n    incidentStatus = 'RECOVERED';\n    alertType = 'RECOVERY ALERT';\n  }\n\n  // Return enriched monitoring data\n  return {\n    json: {\n      ...website,\n\n      previous_status: previousStatus,\n      previous_timestamp: latestLog?.timestamp ?? null,\n\n      failure_detected: failureDetected,\n      recovery_detected: recoveryDetected,\n\n      incident_status: incidentStatus,\n      alert_type: alertType,\n\n      alert_required: failureDetected || recoveryDetected,\n\n      incident_message: failureDetected\n        ? `${website.website_name} is DOWN. A new incident has been detected.`\n        : recoveryDetected\n          ? `${website.website_name} is back ONLINE.`\n          : currentStatus === 'DOWN'\n            ? `${website.website_name} remains DOWN.`\n            : `${website.website_name} is operational.`,\n\n      checked_at: new Date(currentTimestamp).toISOString()\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        0
+      ],
+      "id": "edffeb44-31d9-4c4f-944f-cafd29c86dde",
+      "name": "Failure Detection"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "32b0db5d-7d52-446f-a055-0c69acb31f15",
+              "leftValue": "={{ $json.failure_detected }}",
+              "rightValue": "UP",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2192,
+        0
+      ],
+      "id": "84251d98-ceaa-4a84-96de-2561481c570b",
+      "name": "Failure Detected?"
+    },
+    {
+      "parameters": {
+        "sendTo": "belioautomation63@gmail.com",
+        "subject": "=🚨 Website Down Alert: {{ $json.website_name }}",
+        "message": "=<h2>🚨 Website Down Alert</h2>\n\n<p>A website monitored by your uptime monitoring system\nhas experienced a failure.</p>\n\n<h3>Website Information</h3>\n\n<ul>\n  <li><strong>Website:</strong> {{ $json.website_name }}</li>\n  <li><strong>Website ID:</strong> {{ $json.website_id }}</li>\n  <li><strong>URL:</strong> {{ $json.url }}</li>\n  <li><strong>Current Status:</strong> {{ $json.status }}</li>\n  <li><strong>Previous Status:</strong> {{ $json.previous_status }}</li>\n  <li><strong>HTTP Status Code:</strong> {{ $json.status_code }}</li>\n  <li><strong>Response Time:</strong> {{ $json.response_time_ms }} ms</li>\n  <li><strong>Error:</strong> {{ $json.error_message }}</li>\n  <li><strong>Timestamp:</strong> {{ $json.timestamp }}</li>\n</ul>\n\n<p>Please investigate the issue.</p>\n\n<hr>\n\n<p><small>Automated notification from Website Uptime Monitoring System.</small></p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2432,
+        -80
+      ],
+      "id": "046f2166-cae1-448a-a18f-e0d377c3370d",
+      "name": "Gmail Down Alert",
+      "webhookId": "affb3613-f29f-4f30-ba2f-6dfe620054c6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "jLxWaRUIVsLiAsVq",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg",
+          "mode": "list",
+          "cachedResultName": "Website_Uptime_Monitor",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 903933277,
+          "mode": "list",
+          "cachedResultName": "Failure_Events",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit#gid=903933277"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $('Website UP?').item.json.timestamp }}",
+            "website_id": "={{ $('Website UP?').item.json.website_id }}",
+            "website_name": "={{ $('Website UP?').item.json.website_name }}",
+            "url": "={{ $('Website UP?').item.json.url }}",
+            "status": "={{ $('Website UP?').item.json.status }}",
+            "status_code": "={{ $('Website UP?').item.json.status_code }}",
+            "response_time_ms": "={{ $('Website UP?').item.json.response_time_ms }}",
+            "error_message": "={{ $('Website UP?').item.json.error_message }}",
+            "incident_type": "NEW_FAILURE"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "website_id",
+              "displayName": "website_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "website_name",
+              "displayName": "website_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status_code",
+              "displayName": "status_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "response_time_ms",
+              "displayName": "response_time_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "incident_type",
+              "displayName": "incident_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2640,
+        -80
+      ],
+      "id": "8db194f1-72d6-4d66-b295-7aa254d5257b",
+      "name": "Log Failure Event",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "OKkqDH11KnvqdjLy",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg",
+          "mode": "list",
+          "cachedResultName": "Website_Uptime_Monitor",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1792093686,
+          "mode": "list",
+          "cachedResultName": "Monitoring_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit#gid=1792093686"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.timestamp }}",
+            "website_id": "={{ $json.website_id }}",
+            "website_name": "={{ $json.website_name }}",
+            "url": "={{ $json.url }}",
+            "status": "={{ $json.status }}",
+            "response_time_ms": "={{ $json.response_time_ms }}",
+            "status_code": "={{ $json.status_code }}",
+            "error_message": "={{ $json.error_message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "website_id",
+              "displayName": "website_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "website_name",
+              "displayName": "website_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_code",
+              "displayName": "status_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_time_ms",
+              "displayName": "response_time_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1696,
+        0
+      ],
+      "id": "1fe0f381-feb3-4ee4-88ee-8755d8b0f69e",
+      "name": "Get Previous Website Logs (Failure Branch)",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "OKkqDH11KnvqdjLy",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg",
+          "mode": "list",
+          "cachedResultName": "Website_Uptime_Monitor",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1584813847,
+          "mode": "list",
+          "cachedResultName": "Recovery_Events",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit#gid=1584813847"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $('Website UP?').item.json.timestamp }}",
+            "website_id": "={{ $('Website UP?').item.json.website_id }}",
+            "website_name": "={{ $('Website UP?').item.json.website_name }}",
+            "url": "={{ $('Website UP?').item.json.url }}",
+            "status": "={{ $('Website UP?').item.json.status }}",
+            "status_code": "={{ $('Website UP?').item.json.status_code }}",
+            "response_time_ms": "={{ $('Website UP?').item.json.response_time_ms }}",
+            "error_message": "={{ $('Website UP?').item.json.error_message }}",
+            "incident_type": "NEW_FAILURE"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "website_id",
+              "displayName": "website_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "website_name",
+              "displayName": "website_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status_code",
+              "displayName": "status_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "response_time_ms",
+              "displayName": "response_time_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "incident_type",
+              "displayName": "incident_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2640,
+        -336
+      ],
+      "id": "2f6ef1ae-da6f-4c09-b2de-91cf81299597",
+      "name": "Log Recovery Event",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "OKkqDH11KnvqdjLy",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg",
+          "mode": "list",
+          "cachedResultName": "Website_Uptime_Monitor",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1792093686,
+          "mode": "list",
+          "cachedResultName": "Monitoring_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1rknd5nm_TfdN7fuGd0Qo9rNu5OvzOLWm9QnPhKid3Hg/edit#gid=1792093686"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.timestamp }}",
+            "website_id": "={{ $json.website_id }}",
+            "website_name": "={{ $json.website_name }}",
+            "url": "={{ $json.url }}",
+            "status": "={{ $json.status }}",
+            "response_time_ms": "={{ $json.response_time_ms }}",
+            "status_code": "={{ $json.status_code }}",
+            "error_message": "={{ $json.error_message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "website_id",
+              "displayName": "website_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "website_name",
+              "displayName": "website_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_code",
+              "displayName": "status_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_time_ms",
+              "displayName": "response_time_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1696,
+        -224
+      ],
+      "id": "7aec10f7-183d-4742-8e96-f26befd98c0a",
+      "name": "Get Previous Website Logs",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "OKkqDH11KnvqdjLy",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Schedule Trigger": [
+      {
+        "json": {
+          "timestamp": "2026-11-27T18:42:58.929+08:00",
+          "Readable date": "November 27th 2026, 6:42:58 pm",
+          "Readable time": "6:42:58 pm",
+          "Day of week": "Friday",
+          "Year": "2026",
+          "Month": "November",
+          "Day of month": "27",
+          "Hour": "18",
+          "Minute": "42",
+          "Second": "58",
+          "Timezone": "Asia/Manila (UTC+08:00)"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Get Websites": [
+      {
+        "json": {
+          "row_number": 2,
+          "website_id": "WEB-001",
+          "website_name": "Google",
+          "url": "https://www.google.com",
+          "active": true
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      },
+      {
+        "json": {
+          "row_number": 3,
+          "website_id": "WEB-002",
+          "website_name": "GitHub",
+          "url": "https://github.com",
+          "active": true
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Websites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code (Analyze Response)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Active Websites": {
+      "main": [
+        [
+          {
+            "node": "Start Timer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Timer": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Websites": {
+      "main": [
+        [
+          {
+            "node": "Filter Active Websites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code (Analyze Response)": {
+      "main": [
+        [
+          {
+            "node": "Website UP?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Website UP?": {
+      "main": [
+        [
+          {
+            "node": "Get Previous Website Logs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Previous Website Logs (Failure Branch)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recovery Detection": {
+      "main": [
+        [
+          {
+            "node": "Recovery Detected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recovery Detected?": {
+      "main": [
+        [
+          {
+            "node": "Gmail Recovery Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failure Detection": {
+      "main": [
+        [
+          {
+            "node": "Failure Detected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failure Detected?": {
+      "main": [
+        [
+          {
+            "node": "Gmail Down Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Down Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Failure Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Recovery Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Recovery Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Previous Website Logs (Failure Branch)": {
+      "main": [
+        [
+          {
+            "node": "Failure Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Previous Website Logs": {
+      "main": [
+        [
+          {
+            "node": "Recovery Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Manila",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "c73d0d0e-59ae-42bb-ba99-6e21019c80b2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "558d88703fb65b2d0e44613bc35916258b0f0bf983c5d4730c00c424b77ca36a"
+  },
+  "nodeGroups": [],
+  "id": "IIDyf9xxSGNUmzmx",
+  "tags": []
+}
